@@ -18,9 +18,11 @@ import android.widget.TextView
 import java.util.Locale
 
 class MainActivity : Activity(), TextToSpeech.OnInitListener {
+
     private lateinit var statusText: TextView
     private lateinit var transcriptText: TextView
     private lateinit var speakButton: Button
+
     private var speechRecognizer: SpeechRecognizer? = null
     private var textToSpeech: TextToSpeech? = null
     private var ttsReady = false
@@ -34,7 +36,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         textToSpeech = TextToSpeech(this, this)
         buildScreen()
-        speakButton.setOnClickListener { confirmSpeechProviderUse() }
+
+        speakButton.setOnClickListener {
+            confirmSpeechProviderUse()
+        }
     }
 
     private fun buildScreen() {
@@ -83,116 +88,230 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         layout.addView(statusText, weightedParams())
         layout.addView(transcriptText, weightedParams())
         layout.addView(speakButton, matchWrap())
+
         setContentView(layout)
     }
 
-    private fun matchWrap() = LinearLayout.LayoutParams(
-        ViewGroup.LayoutParams.MATCH_PARENT,
-        ViewGroup.LayoutParams.WRAP_CONTENT
-    ).apply { bottomMargin = 24 }
+    private fun matchWrap() =
+        LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply {
+            bottomMargin = 24
+        }
 
-    private fun weightedParams() = LinearLayout.LayoutParams(
-        ViewGroup.LayoutParams.MATCH_PARENT,
-        0,
-        1f
-    )
+    private fun weightedParams() =
+        LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            0,
+            1f
+        )
 
     private fun confirmSpeechProviderUse() {
         AlertDialog.Builder(this)
             .setTitle("Speech privacy notice")
             .setMessage(
-                "This starter uses the Android speech-recognition service selected on your phone. " +
-                "That service may process audio outside this app or send it to its provider. " +
-                "ULTRON does not control that provider. Continue only if you accept its privacy terms. " +
-                "A fully offline speech engine is planned for a later version."
+                "This starter uses the Android speech-recognition service " +
+                "selected on your phone. That service may process audio " +
+                "outside this app or send it to its provider. ULTRON does " +
+                "not control that provider. Continue only if you accept " +
+                "its privacy terms. A fully offline speech engine is " +
+                "planned for a later version."
             )
             .setNegativeButton("Cancel", null)
-            .setPositiveButton("Continue") { _, _ -> startVoiceInput() }
+            .setPositiveButton("Continue") { _, _ ->
+                startVoiceInput()
+            }
             .show()
     }
 
     private fun startVoiceInput() {
         if (!SpeechRecognizer.isRecognitionAvailable(this)) {
-            statusText.text = "No speech-recognition service is available on this phone."
+            statusText.text =
+                "No speech-recognition service is available on this phone."
             return
         }
 
-        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQUEST_AUDIO)
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO)
+            != PackageManager.PERMISSION_GRANTED
+        ) {
+            requestPermissions(
+                arrayOf(Manifest.permission.RECORD_AUDIO),
+                REQUEST_AUDIO
+            )
             return
         }
 
         speechRecognizer?.destroy()
-        speechRecognizer = SpeechRecognizer.createSpeechRecognizer(this).also { recognizer ->
-            recognizer.setRecognitionListener(object : RecognitionListener {
-                override fun onReadyForSpeech(params: Bundle?) {
-                    statusText.text = "Listening…"
-                }
 
-                override fun onBeginningOfSpeech() {}
-                override fun onRmsChanged(rmsdB: Float) {}
-                override fun onBufferReceived(buffer: ByteArray?) {}
-                override fun onEndOfSpeech() {
-                    statusText.text = "Processing speech…"
-                }
+        speechRecognizer =
+            SpeechRecognizer.createSpeechRecognizer(this).also { recognizer ->
 
-                override fun onError(error: Int) {
-                    statusText.text = "Couldn't recognize that. Please try again."
-                }
+                recognizer.setRecognitionListener(
+                    object : RecognitionListener {
 
-                override fun onResults(results: Bundle?) {
-                    val spokenText = results
-                        ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
-                        ?.firstOrNull()
-                        .orEmpty()
+                        override fun onReadyForSpeech(params: Bundle?) {
+                            statusText.text = "Listening..."
+                        }
 
-                    transcriptText.text = spokenText.ifBlank { "No speech detected." }
-                    statusText.text = if (spokenText.isBlank()) {
-                        "Ready."
-                    } else {
-                        "I heard you. This prototype can respond to basic greetings."
+                        override fun onBeginningOfSpeech() {}
+
+                        override fun onRmsChanged(rmsdB: Float) {}
+
+                        override fun onBufferReceived(buffer: ByteArray?) {}
+
+                        override fun onEndOfSpeech() {
+                            statusText.text = "Processing speech..."
+                        }
+
+                        override fun onError(error: Int) {
+                            statusText.text =
+                                "Couldn't recognize that. Please try again."
+                        }
+
+                        override fun onResults(results: Bundle?) {
+                            val spokenText = results
+                                ?.getStringArrayList(
+                                    SpeechRecognizer.RESULTS_RECOGNITION
+                                )
+                                ?.firstOrNull()
+                                .orEmpty()
+
+                            transcriptText.text =
+                                spokenText.ifBlank { "No speech detected." }
+
+                            statusText.text =
+                                if (spokenText.isBlank()) "Ready."
+                                else "Command recognized."
+
+                            if (spokenText.isNotBlank()) {
+                                respondTo(spokenText)
+                            }
+                        }
+
+                        override fun onPartialResults(
+                            partialResults: Bundle?
+                        ) {}
+
+                        override fun onEvent(
+                            eventType: Int,
+                            params: Bundle?
+                        ) {}
                     }
+                )
 
-                    if (spokenText.isNotBlank()) {
-                        respondTo(spokenText)
-                    }
+                val intent = Intent(
+                    RecognizerIntent.ACTION_RECOGNIZE_SPEECH
+                ).apply {
+                    putExtra(
+                        RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+                        RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
+                    )
+                    putExtra(
+                        RecognizerIntent.EXTRA_LANGUAGE,
+                        Locale.getDefault()
+                    )
+                    putExtra(
+                        RecognizerIntent.EXTRA_PROMPT,
+                        "Speak to ULTRON"
+                    )
+                    putExtra(
+                        RecognizerIntent.EXTRA_MAX_RESULTS,
+                        3
+                    )
                 }
 
-                override fun onPartialResults(partialResults: Bundle?) {}
-                override fun onEvent(eventType: Int, params: Bundle?) {}
-            })
-
-            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault())
-                putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak to ULTRON")
-                putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
+                recognizer.startListening(intent)
             }
-            recognizer.startListening(intent)
-        }
     }
 
     private fun respondTo(command: String) {
-        val normalized = command.lowercase(Locale.getDefault())
+        val normalized =
+            command.lowercase(Locale.getDefault()).trim()
+
+        val appToOpen = when {
+            "instagram" in normalized ->
+                "com.instagram.android"
+
+            "youtube" in normalized ->
+                "com.google.android.youtube"
+
+            "whatsapp" in normalized ->
+                "com.whatsapp"
+
+            "chrome" in normalized ->
+                "com.android.chrome"
+
+            else -> null
+        }
+
+        if (appToOpen != null) {
+            openInstalledApp(appToOpen)
+            return
+        }
+
         val response = when {
             "hello" in normalized || "hi" in normalized ->
                 "Hello. ULTRON is online. How can I assist you?"
+
             "your name" in normalized ->
                 "I am ULTRON Assistant."
+
             "how are you" in normalized ->
                 "All systems are ready."
+
             else ->
-                "I heard: $command. My AI brain is not connected yet."
+                "I heard: $command. I can currently open Instagram, YouTube, WhatsApp, and Chrome."
         }
 
         statusText.text = response
+        speak(response)
+    }
+
+    private fun openInstalledApp(packageName: String) {
+        val launchIntent =
+            packageManager.getLaunchIntentForPackage(packageName)
+
+        val appName = when (packageName) {
+            "com.instagram.android" -> "Instagram"
+            "com.google.android.youtube" -> "YouTube"
+            "com.whatsapp" -> "WhatsApp"
+            else -> "Chrome"
+        }
+
+        if (launchIntent == null) {
+            val message =
+                "$appName is not installed or cannot be opened on this device."
+
+            statusText.text = message
+            speak(message)
+            return
+        }
+
+        try {
+            startActivity(launchIntent)
+            statusText.text = "Opening $appName."
+            speak("Opening $appName.")
+        } catch (_: Exception) {
+            statusText.text = "Android couldn't open $appName."
+            speak("Android couldn't open $appName.")
+        }
+    }
+
+    private fun speak(message: String) {
         if (ttsReady) {
-            textToSpeech?.speak(response, TextToSpeech.QUEUE_FLUSH, null, "ultron-response")
+            textToSpeech?.speak(
+                message,
+                TextToSpeech.QUEUE_FLUSH,
+                null,
+                "ultron-response"
+            )
         }
     }
 
     override fun onInit(status: Int) {
         ttsReady = status == TextToSpeech.SUCCESS
+
         if (ttsReady) {
             textToSpeech?.language = Locale.getDefault()
         }
@@ -203,13 +322,19 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         permissions: Array<out String>,
         grantResults: IntArray
     ) {
-        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        super.onRequestPermissionsResult(
+            requestCode,
+            permissions,
+            grantResults
+        )
+
         if (requestCode == REQUEST_AUDIO &&
             grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED
         ) {
             startVoiceInput()
         } else if (requestCode == REQUEST_AUDIO) {
-            statusText.text = "Microphone permission is required for voice input."
+            statusText.text =
+                "Microphone permission is required for voice input."
         }
     }
 
